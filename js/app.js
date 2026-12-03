@@ -556,6 +556,21 @@
   // ---------- Copia de seguridad (incluye las fotos) ----------
   document.getElementById("btn-exportar").addEventListener("click", async (e) => {
     const btn = e.target;
+    const nombre = `mis-recetas-${new Date().toISOString().slice(0, 10)}.json`;
+    // En Chrome y Edge del ordenador se pregunta primero dónde guardarla
+    // (y recuerda la última carpeta). En otros navegadores se descarga.
+    let destino = null;
+    if (window.showSaveFilePicker) {
+      try {
+        destino = await window.showSaveFilePicker({
+          id: "copias-recetas", startIn: "documents", suggestedName: nombre,
+          types: [{ description: "Copia de Mis recetas", accept: { "application/json": [".json"] } }],
+        });
+      } catch (err) {
+        if (err.name === "AbortError") { avisar("Copia cancelada."); return; }
+        destino = null;
+      }
+    }
     btn.disabled = true;
     try {
       const copia = [];
@@ -565,12 +580,19 @@
         copia.push({ ...resto, foto: await datos.descargarFoto(recetas[i]) });
       }
       const blob = new Blob([JSON.stringify(copia, null, 1)], { type: "application/json" });
+      if (destino) {
+        const w = await destino.createWritable();
+        await w.write(blob);
+        await w.close();
+        avisar(`Copia guardada en «${destino.name}» (${plural(copia.length, "receta", "recetas")}, con sus fotos).`, "ok", 6000);
+        return;
+      }
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `mis-recetas-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = nombre;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      avisar(`Copia descargada (${plural(copia.length, "receta", "recetas")}, con sus fotos).`);
+      avisar(`Copia descargada en la carpeta de Descargas (${plural(copia.length, "receta", "recetas")}, con sus fotos).`, "ok", 6000);
     } catch (err) {
       avisar("No se pudo hacer la copia: " + (err.message || err), "error");
     } finally { btn.disabled = false; }
